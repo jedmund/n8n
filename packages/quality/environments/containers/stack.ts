@@ -26,6 +26,7 @@ import {
 	type N8NStartupDiagnostics,
 } from './services/n8n';
 import type { PostgresHelper } from './services/postgres';
+import { assertCompatibleRedisServices } from './services/redis-cluster';
 import { helperFactories, services } from './services/registry';
 import type { TaskRunnerResult } from './services/task-runner';
 import type {
@@ -225,6 +226,8 @@ export async function createN8NStack(config: N8NConfig = {}): Promise<N8NStack> 
 		throw new Error('userHomeHostDir supports single-main stacks only (one shared home)');
 	}
 
+	assertCompatibleRedisServices(enabledServices);
+
 	const log = createElapsedLogger('stack');
 
 	const pathPrefix =
@@ -233,7 +236,7 @@ export async function createN8NStack(config: N8NConfig = {}): Promise<N8NStack> 
 	const needsLoadBalancer = mains > 1 || webhooks > 0 || pathPrefix !== undefined;
 	const usePostgres = usePostgresConfig || isQueueMode || enabledServices.includes('keycloak');
 
-	assertEngineSupported({ engine, mains, isQueueMode, usePostgres });
+	assertEngineSupported({ engine, mains, workers, webhooks, usePostgres });
 
 	const uniqueProjectName = projectName ?? `n8n-stack-${Math.random().toString(36).substring(7)}`;
 	// Derived from the project name, not random, so a rerun with the same name
@@ -244,7 +247,7 @@ export async function createN8NStack(config: N8NConfig = {}): Promise<N8NStack> 
 			: undefined;
 	// Once per stack, like the secret, so a replaced main still trusts the engine.
 	const engineTlsFiles =
-		engine === 'container' ? createEngineTlsFiles(uniqueProjectName) : undefined;
+		engine === 'container' ? createEngineTlsFiles(uniqueProjectName, mains) : undefined;
 
 	let allocatedMainPort: number | undefined;
 	let allocatedLbPort: number | undefined;
